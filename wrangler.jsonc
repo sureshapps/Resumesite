@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "suresh-resume",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "directory": "./dist-site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/api/*"]
+  },
+  // Replace database_id with the one from: npx wrangler d1 create suresh-resume
+  "d1_databases": [{ "binding": "DB", "database_name": "suresh-resume", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
+  "ratelimits": [{ "name": "SIGN_IN_LIMIT", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }],
+  // The admin password is a secret, never a value in this file: npx wrangler secret put ADMIN_PASSWORD
+  "secrets": { "required": ["ADMIN_PASSWORD"] },
+  "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.1 } }
+}
