@@ -35,7 +35,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (response.status === 204) return undefined as T;
   const answer = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, answer?.error?.message ?? "The server had a problem. Try again.", answer?.error?.fields);
+  if (!response.ok) throw new ApiError(response.status, answer?.error?.message ?? (response.status === 429 ? "Too many tries. Wait a minute, then try again." : "The server had a problem. Try again."), answer?.error?.fields);
   return answer as T;
 }
 

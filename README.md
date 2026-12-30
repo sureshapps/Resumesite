@@ -3,7 +3,7 @@
 An online resume inside a gold tablet, with a private admin page to edit everything on it.
 
 - **Frontend:** React, TypeScript, Tailwind CSS and Motion, built with Vite.
-- **Backend:** one Cloudflare Worker with a D1 database.
+- **Backend:** one Vercel Function. Changes are saved in a private Vercel Blob store.
 
 ## What you can edit
 
@@ -19,22 +19,25 @@ You need Node.js 22.18 or newer.
 
 ```sh
 npm install
-echo 'ADMIN_PASSWORD="choose-a-long-password"' > .dev.vars
+echo 'ADMIN_PASSWORD="choose-a-long-password"' > .env.local
 npm run server
 ```
 
-Open <http://localhost:8787> for the resume and <http://localhost:8787/admin/> for the admin page. Local changes stay on your computer.
+Open <http://localhost:8787> for the resume and <http://localhost:8787/admin/> for the admin page. Local changes are kept in `.local-data.json` on your computer.
 
 ## Put it online
 
-```sh
-npx wrangler login
-npx wrangler d1 create suresh-resume        # copy the database_id into wrangler.jsonc
-npx wrangler secret put ADMIN_PASSWORD      # at least 12 characters. Say yes to creating the Worker
-npm run deploy                              # builds, tests, fills the database and uploads
-```
+Every push to `main` is built, tested and published by the connected Vercel project. To set up a new project:
 
-To use your own address, add a custom domain to the Worker in the Cloudflare dashboard. Changing the password signs out every browser.
+1. In Vercel, import this repository. `vercel.json` has the build settings.
+2. Under **Storage**, create a **private** Blob store in the Singapore region (`sin1`) and connect it to the project.
+3. Under **Environment Variables**, add `ADMIN_PASSWORD` for Production only, with at least 12 characters.
+4. Under **Firewall**, add a rate limit rule: path equals `/api/session` and method equals `POST`, 10 requests in 60 seconds for each IP address.
+5. Redeploy, so that the site gets the store and the password.
+
+To change the password, edit `ADMIN_PASSWORD` in Vercel and redeploy. This signs out every browser. To use your own address, add it under **Domains**.
+
+The free Blob plan allows 10,000 reads and 2,000 saves a month and pauses for 30 days above that. Vercel keeps the finished page for visitors, so visits hardly ever count.
 
 ## Where things are
 
@@ -44,8 +47,8 @@ To use your own address, add a custom domain to the Worker in the Cloudflare das
 | `src/components/osui/` | Components adapted from OpenSourceUI |
 | `src/admin/` | The admin page. `sections.ts` lists the fields of every form |
 | `src/lib/schema.ts` | The rules for every field, used by the admin page and the server |
-| `worker/` | The server: `api.ts` routes, `session.ts` sign-in, `store.ts` database |
-| `migrations/` | The database tables and the first content |
+| `server/` | The server: `site.ts` page, `api.ts` routes, `session.ts` sign-in, `store.ts` saved content, `vercel.ts` connection to Vercel |
+| `scripts/` | `build-vercel.ts` packs the site for Vercel, `serve.ts` runs it on your computer |
 | `test/` | Server tests, run with `npm test` |
 | `docs/openapi.json` | The API, made with `npm run docs` |
 
@@ -57,7 +60,7 @@ A website can refuse to be shown inside another page. Turn on **Show a link card
 
 ## Security
 
-- One owner signs in with a password kept as a Cloudflare secret. Five tries a minute are allowed for each address.
+- One owner signs in with a password kept in the Vercel project. Tries are limited for each address.
 - The session cookie cannot be read by scripts or sent by other websites. It ends after 7 days or when you sign out.
 - Every change is checked on the server, and links must start with `http://` or `https://`.
 

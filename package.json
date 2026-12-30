@@ -4,17 +4,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
-    "build": "npm run typecheck && vite build --mode site",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build --mode site && node scripts/build-vercel.ts",
     "build:previews": "vite build --mode preview && vite build --mode admin-preview",
-    "server": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev",
-    "types": "wrangler types worker/env.d.ts",
+    "server": "npm run build && node --env-file-if-exists=.env.local scripts/serve.ts",
     "test": "npm run build && vitest run",
-    "deploy": "npm test && wrangler d1 migrations apply DB --remote && wrangler deploy",
-    "docs": "node scripts/make-openapi.ts",
-    "seed": "node scripts/make-seed.mjs"
+    "docs": "node scripts/make-openapi.ts"
   },
   "dependencies": {
+    "@vercel/blob": "^3.0.1",
+    "@vercel/functions": "^4.0.9",
     "clsx": "^2.1.1",
     "motion": "^15.0.3",
     "react": "^19.3.1",
@@ -23,17 +22,17 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.13.2",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.4",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.18"

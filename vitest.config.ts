@@ -1,12 +1,3 @@
-import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
-  plugins: [
-    cloudflareTest(async () => ({
-      wrangler: { configPath: "./wrangler.jsonc" },
-      miniflare: { bindings: { ADMIN_PASSWORD: "test-password-123", MIGRATIONS: await readD1Migrations("migrations") } },
-    })),
-  ],
-  test: { include: ["test/**/*.test.ts"] },
-});
+export default defineConfig({ test: { include: ["test/**/*.test.ts"] } });

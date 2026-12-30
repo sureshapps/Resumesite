@@ -1,21 +1,50 @@
-import { applyD1Migrations, reset } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import content from "../src/data/content.json";
 import { schemas, sections, type Content, type Library } from "../src/lib/schema";
+import { handle, type Site } from "../server/site";
+import type { Saved, Storage } from "../server/store";
 
 const ORIGIN = "https://resume.test";
+const page = readFileSync("dist-site/index.html", "utf8");
+
+/** Behaves like the Blob store: a write with an old tag is refused. */
+class MemoryStorage implements Storage {
+  text: string | null = null;
+  tag = 0;
+  beforeWrite?: () => void;
+  async read() {
+    return this.text === null ? null : { text: this.text, tag: String(this.tag) };
+  }
+  async write(text: string, tag: string | null) {
+    this.beforeWrite?.();
+    if (tag !== (this.text === null ? null : String(this.tag))) return false;
+    this.text = text;
+    this.tag++;
+    return true;
+  }
+  edit(apply: (saved: Saved) => void) {
+    const saved = JSON.parse(this.text!) as Saved;
+    apply(saved);
+    this.text = JSON.stringify(saved);
+    this.tag++;
+  }
+}
+
+let storage: MemoryStorage;
+let site: Site;
 let ip = 0;
 let cookie = "";
 
 const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-  exports.default.fetch(
+  handle(
     new Request(ORIGIN + path, {
       method,
-      headers: { Origin: ORIGIN, Cookie: cookie, "CF-Connecting-IP": `10.0.0.${ip}`, ...(body === undefined ? {} : { "Content-Type": "application/json", "Content-Length": String(new TextEncoder().encode(JSON.stringify(body)).length) }), ...headers },
+      headers: { Origin: ORIGIN, Cookie: cookie, "X-Real-IP": `10.0.0.${ip}`, ...(body === undefined ? {} : { "Content-Type": "application/json", "Content-Length": String(new TextEncoder().encode(JSON.stringify(body)).length) }), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
+    site,
   );
 const read = async <T = any>(response: Response) => (await response.json()) as T;
 const library = async () => read<Library>(await call("GET", "/api/admin"));
@@ -30,9 +59,9 @@ async function signIn(password = "test-password-123") {
 }
 const skill = { name: "Testing", items: ["Vitest"] };
 
-beforeEach(async () => {
-  await reset();
-  await applyD1Migrations(env.DB, env.MIGRATIONS);
+beforeEach(() => {
+  storage = new MemoryStorage();
+  site = { storage, page, password: "test-password-123", changed: vi.fn(async () => {}) };
   ip++;
   cookie = "";
 });
@@ -60,8 +89,10 @@ describe("sign-in", () => {
   });
   it("refuses a wrong password and a made-up cookie", async () => {
     expect((await signIn("wrong-password-123")).status).toBe(401);
-    cookie = `__Host-resume_admin=${"a".repeat(64)}`;
+    cookie = `__Host-resume_admin=${"a".repeat(128)}`;
+    const read = vi.spyOn(storage, "read");
     expect((await call("GET", "/api/admin")).status).toBe(401);
+    expect(read).not.toHaveBeenCalled();
   });
   it("sets a cookie that scripts and other websites cannot use", async () => {
     const set = (await signIn()).headers.get("Set-Cookie")!;
@@ -77,13 +108,26 @@ describe("sign-in", () => {
   });
   it("ends when it is too old", async () => {
     await signIn();
-    await env.DB.prepare("UPDATE sessions SET expires_at = 1").run();
+    storage.edit((saved) => saved.sessions.forEach((session) => (session.expires = 1)));
     expect((await call("GET", "/api/admin")).status).toBe(401);
   });
   it("does not store the cookie itself", async () => {
     await signIn();
-    const row = await env.DB.prepare("SELECT token_hash FROM sessions").first<{ token_hash: string }>();
-    expect(cookie).not.toContain(row!.token_hash);
+    expect(storage.text).not.toContain(cookie.split("=")[1]);
+  });
+  it("ends in every browser when the password changes", async () => {
+    await signIn();
+    site.password = "another-password-123";
+    expect((await call("GET", "/api/admin")).status).toBe(401);
+  });
+  it.each([undefined, "", "short"])("is closed while the password is %j", async (password) => {
+    site.password = password;
+    expect((await signIn(password || "x")).status).toBe(503);
+    expect((await call("GET", "/api/admin", undefined, { Cookie: `__Host-resume_admin=${"a".repeat(128)}` })).status).toBe(503);
+  });
+  it("does not put sign-ins in the page", async () => {
+    await signIn();
+    expect(await (await call("GET", "/")).text()).not.toContain("sessions");
   });
   it("stops after five tries in a minute, even with the right password", async () => {
     for (let n = 0; n < 5; n++) await signIn("wrong-password-123");
@@ -137,6 +181,22 @@ describe("editing", () => {
     expect((await call("DELETE", "/api/admin/profile/profile")).status).toBe(405);
     expect((await call("POST", "/api/admin/profile", { data: profile })).status).toBe(405);
   });
+  it("keeps both changes when two are saved at the same moment", async () => {
+    const [one, two] = await Promise.all([call("POST", "/api/admin/skills", { data: { ...skill, name: "One" } }), call("POST", "/api/admin/skills", { data: { ...skill, name: "Two" } })]);
+    expect([one.status, two.status]).toEqual([201, 201]);
+    expect((await publicContent()).skills.map(({ name }) => name)).toEqual(expect.arrayContaining(["One", "Two"]));
+  });
+  it("gives up plainly when it can never save", async () => {
+    storage.beforeWrite = () => void storage.tag++;
+    expect((await call("POST", "/api/admin/skills", { data: skill })).status).toBe(503);
+  });
+  it("drops cached pages after a change, and only then", async () => {
+    await call("GET", "/api/admin");
+    await call("POST", "/api/admin/skills", { data: { name: "" } });
+    expect(site.changed).not.toHaveBeenCalled();
+    await call("POST", "/api/admin/skills", { data: skill });
+    expect(site.changed).toHaveBeenCalledOnce();
+  });
   it("does not let an old tab overwrite a newer change", async () => {
     expect((await call("PUT", "/api/admin/skills/frontend", { version: 1, data: skill })).status).toBe(200);
     expect((await call("PUT", "/api/admin/skills/frontend", { version: 1, data: { ...skill, name: "Old tab" } })).status).toBe(409);
@@ -181,6 +241,11 @@ describe("editing", () => {
     expect(await (await call("GET", "/")).text()).not.toContain("<script>alert(1)");
     expect((await publicContent()).skills.at(-1)!.name).toBe(name);
   });
+  it("shows special characters in the page title as text", async () => {
+    const { id, ...profile } = content.profile[0];
+    await call("PUT", "/api/admin/profile/profile", { version: 1, data: { ...profile, name: "$& <b>\"A\"" } });
+    expect(await (await call("GET", "/")).text()).toContain("<title>$&#38; &#60;b&#62;&#34;A&#34;, resume</title>");
+  });
   it("answers bad requests plainly", async () => {
     expect((await call("GET", "/api/nothing")).status).toBe(404);
     expect((await call("POST", "/api/admin/nothing", { data: {} })).status).toBe(404);
@@ -191,8 +256,15 @@ describe("editing", () => {
   });
 });
 
+it("has one address for the page", async () => {
+  for (const path of ["/index.html", "/?from=somewhere"]) {
+    const response = await call("GET", path);
+    expect([response.status, response.headers.get("Location")]).toEqual([302, "/"]);
+  }
+});
+
 it("says so when the content cannot be read", async () => {
-  await env.DB.prepare("DROP TABLE items").run();
+  storage.text = "not json";
   const response = await call("GET", "/");
   expect(response.status).toBe(503);
   expect(await response.text()).toContain("Try again");
