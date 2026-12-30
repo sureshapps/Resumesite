@@ -544,6 +544,10 @@ export const SlideToConfirmButton = forwardRef<
               finishDrag(false, event.currentTarget)
             }
             onKeyDown={handleKeyDown}
+            // Screen readers cannot slide. They send a click with no pointer, which counts 0 presses.
+            onClick={(event) => {
+              if (event.detail === 0 && !confirmedRef.current) commit();
+            }}
             style={{
               x: activeKnobX,
               top: PAD,

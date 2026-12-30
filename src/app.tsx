@@ -42,7 +42,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <main className="px-1.5 pt-4 @container sm:px-6 sm:pt-8">
+      <main className="px-1.5 pt-4 pb-6 @container sm:px-6 sm:pt-8">
         <Device
           fit={isCover}
           dock={
@@ -77,20 +77,6 @@ export function App() {
           </AnimatePresence>
         </Device>
       </main>
-      <footer className="mx-auto flex max-w-[61rem] flex-wrap items-center justify-center gap-x-6 px-4 pt-6 pb-6 text-center text-[13px] text-neutral-600">
-        {isCover ? (
-          <a href="#home" className="inline-flex min-h-11 items-center font-medium text-neutral-900 underline underline-offset-4">
-            Open without sliding
-          </a>
-        ) : null}
-        <p>
-          Interface components from{" "}
-          <a href="https://opensourceui.in" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">
-            OpenSourceUI
-          </a>
-          , opensourceui.in
-        </p>
-      </footer>
     </MotionConfig>
   );
 }
