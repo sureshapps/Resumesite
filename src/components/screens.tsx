@@ -337,7 +337,7 @@ export function WorkScreen() {
       </div>
 
       {qualifications.length > 0 ? (
-        <Block step={5} id="certificates-table" className="scroll-mt-6">
+        <Block step={5} id="certificates-table">
           <CertificatesTable rows={qualifications} />
         </Block>
       ) : null}

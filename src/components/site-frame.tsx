@@ -42,7 +42,7 @@ export function SiteFrame({ site }: Readonly<{ site: Site }>) {
         {link("inline-flex min-h-11 items-center text-[13px] font-medium text-[#1d4ed8] underline underline-offset-4", "Open website")}
       </div>
 
-      <div className="relative h-[clamp(26rem,68svh,42rem)]">
+      <div className="relative h-[max(17rem,95cqw)]">
         {status === "blocked" ? (
           <div role="status" className="flex h-full flex-col items-center justify-center gap-1 px-6 pb-16 text-center">
             <span aria-hidden="true" className="mb-3 flex size-20 items-center justify-center rounded-[22px] text-4xl font-semibold text-white" style={{ background: site.color }}>

@@ -20,6 +20,7 @@ const DOCK = [
 export function App() {
   const { page, screen } = useRoute();
   const content = useRef<HTMLDivElement>(null);
+  const display = useRef<HTMLDivElement>(null);
   const first = useRef(true);
   const activePage = screen !== "browser" ? page : page === "portfolio" || sites.some((site) => site.id === page) ? "portfolio" : "skills";
 
@@ -28,10 +29,10 @@ export function App() {
     const isFirst = first.current;
     first.current = false;
     const timer = setTimeout(() => {
-      if (page === "certificates") {
-        document.getElementById("certificates-table")?.scrollIntoView({ block: "start" });
-      } else if (!isFirst) {
-        scrollTo({ top: 0 });
+      const table = page === "certificates" ? document.getElementById("certificates-table") : null;
+      if (display.current) {
+        // Only the tablet's screen moves. scrollIntoView would also move the page around it.
+        display.current.scrollTop = table ? table.getBoundingClientRect().top - display.current.getBoundingClientRect().top + display.current.scrollTop - 24 : 0;
       }
       if (!isFirst) content.current?.focus({ preventScroll: true });
     }, 280);
@@ -44,7 +45,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <main className="px-1.5 pt-4 pb-6 @container sm:px-6 sm:pt-8">
         <Device
-          fit={isCover}
+          screenRef={display}
           dock={
             isCover ? undefined : (
               <MacDock
@@ -66,7 +67,7 @@ export function App() {
               tabIndex={-1}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className="@container flex flex-1 flex-col outline-none"
+              className="@container flex flex-[1_0_auto] flex-col outline-none"
             >
               {screen === "cover" ? <CoverScreen /> : null}
               {screen === "home" ? <HomeScreen /> : null}
